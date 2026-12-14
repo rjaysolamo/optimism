@@ -78,6 +78,28 @@ async fn test_unblocking_a_peer_lifts_its_ban() {
     driver.dial_multiaddr(unused_memory_addr(peer)).expect("dial");
 }
 
+/// Banning a peer increments one counter without peer-specific metric labels.
+#[tokio::test]
+async fn test_ban_peer_records_unlabelled_counter() {
+    use metrics_util::debugging::{DebugValue, DebuggingRecorder};
+
+    let mut driver = memory_driver().start().await.expect("listen");
+    let peer = PeerId::random();
+    let recorder = DebuggingRecorder::new();
+    let snapshotter = recorder.snapshotter();
+
+    metrics::with_local_recorder(&recorder, || driver.ban_peer(peer));
+
+    let banned_peers = snapshotter
+        .snapshot()
+        .into_vec()
+        .into_iter()
+        .find(|(key, ..)| key.key().name() == crate::Metrics::BANNED_PEERS)
+        .expect("ban counter is recorded");
+    assert_eq!(banned_peers.0.key().labels().count(), 0);
+    assert!(matches!(banned_peers.3, DebugValue::Counter(value) if value == 1.0));
+}
+
 /// Banning a peer disconnects it, and the connection is cleaned up once it closes. Its identify
 /// info stays, as for any known peer that isn't connected.
 // TODO(#23800): prune the peerstore once a peer has been disconnected for a while.
