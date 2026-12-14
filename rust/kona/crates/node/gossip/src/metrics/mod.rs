@@ -239,7 +239,7 @@ mod tests {
         assert_eq!(gossip_events.len(), 5);
         assert!(gossip_events.iter().all(|(key, _, _, value)| {
             key.key().labels().count() == 1 &&
-                matches!(value, DebugValue::Counter(count) if *count == 0.0)
+                matches!(value, DebugValue::Counter(count) if *count == 0)
         }));
         assert!(!snapshot.iter().any(|(key, ..)| {
             key.key().name() == "kona_node_gossipsub_events" ||
