@@ -5,16 +5,13 @@
 pub struct Metrics;
 
 impl Metrics {
-    /// Identifier for the gauge that tracks gossip events.
+    /// Identifier for the counter that tracks gossip events by type.
     pub const GOSSIP_EVENT: &str = "kona_node_gossip_events";
-
-    /// Identifier for the gauge that tracks libp2p gossipsub events.
-    pub const GOSSIPSUB_EVENT: &str = "kona_node_gossipsub_events";
 
     /// Identifier for the counter that tracks libp2p gossipsub connections.
     pub const GOSSIPSUB_CONNECTION: &str = "kona_node_gossipsub_connection";
 
-    /// Identifier for the gauge that tracks unsafe blocks published.
+    /// Identifier for the counter that tracks unsafe blocks published.
     pub const UNSAFE_BLOCK_PUBLISHED: &str = "kona_node_unsafe_block_published";
 
     /// Identifier for the gauge that tracks the number of connected peers.
@@ -26,7 +23,7 @@ impl Metrics {
     /// Identifier for the counter that tracks the number of errors when dialing peers.
     pub const DIAL_PEER_ERROR: &str = "kona_node_dial_peer_error";
 
-    /// Identifier for a gauge that tracks the number of banned peers.
+    /// Identifier for the counter that tracks peer bans.
     pub const BANNED_PEERS: &str = "kona_node_banned_peers";
 
     /// Identifier for a histogram that tracks peer scores.
@@ -90,13 +87,10 @@ impl Metrics {
 
     /// Describes metrics used in [`kona_gossip`][crate].
     pub fn describe() {
-        metrics::describe_gauge!(
-            Self::GOSSIPSUB_EVENT,
-            "Events received by the libp2p gossipsub Swarm"
-        );
+        metrics::describe_counter!(Self::GOSSIP_EVENT, "Count of gossip events by type");
         metrics::describe_counter!(Self::DIAL_PEER, "Number of peers dialed by the libp2p Swarm");
         metrics::describe_counter!(Self::DIAL_PEER_ERROR, "Number of errors when dialing peers");
-        metrics::describe_gauge!(
+        metrics::describe_counter!(
             Self::UNSAFE_BLOCK_PUBLISHED,
             "Number of execution payload envelopes gossiped out through the libp2p swarm"
         );
@@ -108,10 +102,7 @@ impl Metrics {
             Self::GOSSIPSUB_CONNECTION,
             "Connections made to the libp2p Swarm"
         );
-        metrics::describe_gauge!(
-            Self::BANNED_PEERS,
-            "Number of peers banned by kona's gossip stack"
-        );
+        metrics::describe_counter!(Self::BANNED_PEERS, "Number of peers banned by kona's gossip stack");
         metrics::describe_histogram!(
             Self::PEER_SCORES,
             "Observations of peer scores in the gossipsub mesh"
@@ -154,19 +145,18 @@ impl Metrics {
     /// Initializes metrics to `0` so they can be queried immediately by consumers of prometheus
     /// metrics.
     pub fn zero() {
-        // Gossip Events
-        metrics::gauge!(Self::GOSSIP_EVENT, "type" => "message").set(0);
-        metrics::gauge!(Self::GOSSIP_EVENT, "type" => "subscribed").set(0);
-        metrics::gauge!(Self::GOSSIP_EVENT, "type" => "unsubscribed").set(0);
-        metrics::gauge!(Self::GOSSIP_EVENT, "type" => "slow_peer").set(0);
-        metrics::gauge!(Self::GOSSIP_EVENT, "type" => "not_supported").set(0);
+        // Gossip events
+        metrics::counter!(Self::GOSSIP_EVENT, "type" => "message").absolute(0);
+        metrics::counter!(Self::GOSSIP_EVENT, "type" => "subscribed").absolute(0);
+        metrics::counter!(Self::GOSSIP_EVENT, "type" => "unsubscribed").absolute(0);
+        metrics::counter!(Self::GOSSIP_EVENT, "type" => "slow_peer").absolute(0);
+        metrics::counter!(Self::GOSSIP_EVENT, "type" => "not_supported").absolute(0);
 
         // Peer dials
         metrics::counter!(Self::DIAL_PEER).absolute(0);
-        metrics::counter!(Self::DIAL_PEER_ERROR).absolute(0);
 
         // Unsafe Blocks
-        metrics::gauge!(Self::UNSAFE_BLOCK_PUBLISHED).set(0);
+        metrics::counter!(Self::UNSAFE_BLOCK_PUBLISHED).absolute(0);
 
         // Peer Counts
         metrics::gauge!(Self::GOSSIP_PEER_COUNT).set(0);
@@ -177,15 +167,8 @@ impl Metrics {
         metrics::counter!(Self::GOSSIPSUB_CONNECTION, "type" => "incoming_error").absolute(0);
         metrics::counter!(Self::GOSSIPSUB_CONNECTION, "type" => "closed").absolute(0);
 
-        // Gossipsub Events
-        metrics::gauge!(Self::GOSSIPSUB_EVENT, "type" => "subscribed").set(0);
-        metrics::gauge!(Self::GOSSIPSUB_EVENT, "type" => "unsubscribed").set(0);
-        metrics::gauge!(Self::GOSSIPSUB_EVENT, "type" => "gossipsub_not_supported").set(0);
-        metrics::gauge!(Self::GOSSIPSUB_EVENT, "type" => "slow_peer").set(0);
-        metrics::gauge!(Self::GOSSIPSUB_EVENT, "type" => "message_received").set(0);
-
-        // Banned Peers
-        metrics::gauge!(Self::BANNED_PEERS).set(0);
+        // Peer bans
+        metrics::counter!(Self::BANNED_PEERS).absolute(0);
 
         // Block validation metrics
         metrics::counter!(Self::BLOCK_VALIDATION_TOTAL).absolute(0);
@@ -233,5 +216,34 @@ impl Metrics {
 
         // Malformed frames caught in the message-id function (per receipt, before dedup)
         metrics::counter!(Self::MESSAGE_ID_INVALID_SNAPPY).absolute(0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use metrics_util::debugging::{DebugValue, DebuggingRecorder};
+
+    #[test]
+    fn zero_initializes_gossip_event_counters_with_recorded_labels() {
+        let recorder = DebuggingRecorder::new();
+        let snapshotter = recorder.snapshotter();
+        metrics::with_local_recorder(&recorder, || Metrics::zero());
+
+        let snapshot = snapshotter.snapshot().into_vec();
+        let gossip_events: Vec<_> = snapshot
+            .iter()
+            .filter(|(key, ..)| key.key().name() == Metrics::GOSSIP_EVENT)
+            .collect();
+
+        assert_eq!(gossip_events.len(), 5);
+        assert!(gossip_events.iter().all(|(key, _, _, value)| {
+            key.key().labels().count() == 1 &&
+                matches!(value, DebugValue::Counter(count) if *count == 0.0)
+        }));
+        assert!(!snapshot.iter().any(|(key, ..)| {
+            key.key().name() == "kona_node_gossipsub_events" ||
+                key.key().name() == Metrics::DIAL_PEER_ERROR && key.key().labels().count() == 0
+        }));
     }
 }
