@@ -102,7 +102,10 @@ impl Metrics {
             Self::GOSSIPSUB_CONNECTION,
             "Connections made to the libp2p Swarm"
         );
-        metrics::describe_counter!(Self::BANNED_PEERS, "Number of peers banned by kona's gossip stack");
+        metrics::describe_counter!(
+            Self::BANNED_PEERS,
+            "Number of peers banned by kona's gossip stack"
+        );
         metrics::describe_histogram!(
             Self::PEER_SCORES,
             "Observations of peer scores in the gossipsub mesh"
