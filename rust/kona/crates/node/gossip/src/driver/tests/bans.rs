@@ -97,7 +97,7 @@ async fn test_ban_peer_records_unlabelled_counter() {
         .find(|(key, ..)| key.key().name() == crate::Metrics::BANNED_PEERS)
         .expect("ban counter is recorded");
     assert_eq!(banned_peers.0.key().labels().count(), 0);
-    assert!(matches!(banned_peers.3, DebugValue::Counter(value) if value == 1.0));
+    assert!(matches!(banned_peers.3, DebugValue::Counter(value) if value == 1));
 }
 
 /// Banning a peer disconnects it, and the connection is cleaned up once it closes. Its identify
