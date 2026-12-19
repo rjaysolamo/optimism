@@ -13,8 +13,12 @@ import { IStandardBridge } from "interfaces/universal/IStandardBridge.sol";
 
 /// @notice Reference decoder using Solidity's canonical ABI decoder.
 contract BridgeHookDecoderMalformedExtraDataHarness {
-    function decodeFinalizeBridgeERC20(bytes calldata data) external pure {
-        abi.decode(data[4:], (address, address, address, address, uint256, bytes));
+    function decodeFinalizeBridgeERC20(bytes calldata data)
+        external
+        pure
+        returns (address, address, address, address, uint256, bytes memory)
+    {
+        return abi.decode(data[4:], (address, address, address, address, uint256, bytes));
     }
 }
 
@@ -37,11 +41,6 @@ contract BridgeHookDecoderMalformedExtraData_Test is Test {
             abi.encodeCall(BridgeHookDecoderMalformedExtraDataHarness.decodeFinalizeBridgeERC20, (malformedBridgeCall))
         );
         assertFalse(canonicalDecodeSucceeded, "canonical ABI decoding must reject the invalid offset");
-
-        bytes memory relayCall = abi.encodeCall(
-            ICrossDomainMessenger.relayMessage,
-            (uint256(0), L1_BRIDGE, Predeploys.L2_STANDARD_BRIDGE, uint256(0), uint256(0), malformedBridgeCall)
-        );
 
         BridgeHookTypes.Item memory item;
         item.direction = BridgeHookTypes.Direction.Deposit;
